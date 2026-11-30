@@ -47,9 +47,13 @@ if [[ -z $line ]]; then
     printf 'stub: no plan line for call %s\n' "$n" >&2
     exit 99
 fi
-IFS=$'\t' read -r rc out rows <<<"$line"
+# cut keeps empty fields, where read with a tab IFS would merge them.
+rc=$(cut -f1 <<<"$line")
+out=$(cut -f2 <<<"$line")
+rows=$(cut -f3 <<<"$line")
 
-if [[ $sql =~ \\copy\ \(.*\)\ TO\ \'([^\']+)\' ]]; then
+copy_to="\\) TO '([^']+)'"
+if [[ $sql == *'\copy ('* && $sql =~ $copy_to ]]; then
     file=${BASH_REMATCH[1]}
     printf 'header\n' >"$file"
     for ((i = 0; i < ${rows:-0}; i++)); do

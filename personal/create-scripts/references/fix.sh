@@ -259,8 +259,9 @@ EOF
     if ((YES || DRY_RUN)); then
         return 0
     fi
+    { : </dev/tty; } 2>/dev/null || :die 'confirmation required: no terminal, pass --yes'
     printf 'Run %s on %s/%s? [y/N] ' "$COMMAND" "$HOST" "$BACKFILL_DB" >&2
-    IFS= read -r answer </dev/tty || :die 'confirmation required: no terminal, pass --yes'
+    IFS= read -r answer </dev/tty || :die 'not confirmed'
     [[ $answer == [yY] || $answer == yes ]] || :die 'not confirmed'
 }
 
@@ -285,7 +286,7 @@ EOF
 }
 
 :command:delete() {
-    local counts total hour rows dir file saved rc
+    local counts total hour rows dir file saved rc deleted=0
     if ((DRY_RUN)); then
         printf -- '-- 1. count the later copies per hour; stop unless the total is %s\n%s\n' "$EXPECT" "$(:sql:count)"
         printf -- '-- 2. per hour: save the rows, then delete them, expecting the rows saved\n%s\n%s\n' \
@@ -305,7 +306,7 @@ EOF
     while IFS='|' read -r hour rows; do
         file=$dir/${hour:0:10}T${hour:11:2}.csv
         :run read "save the later copies of $hour" "$(:sql:backup "$hour" "$file")" ||
-            :stop "saving $hour failed; the hours before it are deleted and saved under $dir. Run delete again with --expect set to check's TOTAL"
+            :stop "saving $hour failed; $deleted rows of the hours before it are deleted and saved under $dir. Run check, then delete again with --expect set to its TOTAL"
         # One header line, then one line per row: funding rows hold no newlines.
         saved=$(($(wc -l <"$file") - 1))
         ((saved == rows)) ||
@@ -313,7 +314,8 @@ EOF
         rc=0
         :run write "delete the later copies of $hour" "$(:sql:delete "$hour" "$saved")" || rc=$?
         ((rc == 0)) ||
-            :stop "$(:write-outcome "$rc" "delete of $hour"). The hours before $hour are deleted. Run check before anything else, then delete again with --expect set to its TOTAL; to undo, restore --dir $dir"
+            :stop "$(:write-outcome "$rc" "delete of $hour"). $deleted rows of the hours before it are deleted. Run check before anything else, then delete again with --expect set to its TOTAL; to undo, restore --dir $dir"
+        deleted=$((deleted + saved))
     done <<<"$counts"
     :run read 'count again' "$(:sql:count)" ||
         :stop "the rows are deleted and saved under $dir; the count after failed. Run check"
