@@ -16,8 +16,8 @@ description: >-
 tsdb-scripts holds one folder per data job on the ore or cme databases.
 Ryan runs each script by hand against production, one database at a time,
 so it has to stop at its first error, say exactly what it changed and what
-to run next, and be safe to run again. Scripts are Python 3.13 single files
-run by uv, with psycopg 3 declared inline. The repo's earlier bash MRs set
+to run next, and be safe to run again. Scripts use the repo's Python 3.13+
+uv project and its `tsdb_scripts` library. The repo's earlier bash MRs set
 the folder, command line, logging and MR conventions kept here.
 
 **Core principle: a script writes nothing it has not counted first, and
@@ -43,7 +43,8 @@ every way it can end tells Ryan what changed and what to run next.**
    `~/Documents/GitLab/worktrees/<type>-<topic>/tsdb-scripts` on a new
    branch `<type>/<topic>` from `origin/main`. Type is `fix` for a repair,
    `feat` for anything that adds or builds data. The folder is
-   `<plane>-<topic>/`, naming the data, not the verb (`ore-fx-bad-quotes`).
+   `scripts/<plane>-<topic>/`, named for the data (`scripts/ore-fx-bad-quotes/`).
+   Use the root `.gitignore` for `logs/`, `backups/` and `state/`. Omit a per-job `.gitignore`.
    A follow-up on the same job edits that folder; another job's folder and
    the root README stay untouched.
 
@@ -51,21 +52,20 @@ every way it can end tells Ryan what changed and what to run next.**
    | --- | --- |
    | `<verb>.py` | The script: `fix.py`, `load.py`, `backfill.py`, `reset.py`, or the thing fixed (`fix-bar.py`) |
    | `README.md` | Step 5 |
-   | `.gitignore` | `logs/`, plus `backups/` and `state/` when the script writes them, one per line |
    | `sql/*.sql` | Static DDL only, such as staging caggs |
 
-3. **Write the script from `references/fix.py`.** Copy it and keep its
-   plumbing (`Settings`, `Run`, `read`, `write`, `guard`, `copy_out`,
-   `Stop`, `main`); replace the job: docstring, `APP_NAME`, window, expected
-   count, queries and commands. It must have:
-   - The PEP 723 header and the `uv run --script` shebang; psycopg is the
-     only dependency, everything else is stdlib.
+3. **Start from `~/Documents/GitLab/tsdb-scripts/examples/fix.py`.**
+   Import the CLI, settings and database operations from `tsdb_scripts`.
+   Keep the job's docstring, `JOB`, window, expected count, SQL and commands
+   in `<verb>.py`. The project supplies psycopg. Use the standard library
+   for other dependencies.
    - A module docstring that is both header and `--help`: what happened,
      with its date and numbers; each command; the safety rule; "one
      database at a time"; the log and `~/.pgpass` line; the exit statuses.
-   - `<script> <command> --host <host> [--dry-run] [--yes]`. A read-only
-     `check` comes first, then the write, then `restore` when there is a
-     backup. One host per run, never a list or a loop over databases.
+   - `uv run scripts/<job>/<verb>.py <command> --host <host> [--dry-run] [--yes]`
+     from the repo root. A read-only `check` comes first, then the write,
+     then `restore` when there is a backup. One host per run, never a list
+     or a loop over databases.
    - Settings from `BACKFILL_*` environment variables only, defaults port
      5432, database `data`, user `tsdb`, each listed in the README.
    - A named constant for every number, with a comment saying where it
@@ -85,7 +85,7 @@ every way it can end tells Ryan what changed and what to run next.**
    3. `## The problem`: the incident, its date and its numbers.
    4. `## What the fix does`.
    5. `## Usage`: the command lines, run from the repo root
-      (`ore-x/fix.py check --host <host>`), that each takes `--dry-run`, and
+      (`uv run scripts/ore-x/fix.py check --host <host>`), that each takes `--dry-run`, and
       that each run writes a log under `logs/` and stops at its first error.
    6. `## Order`: the numbered runbook per database, with the output to
       expect (`TOTAL 4416`).
@@ -94,22 +94,26 @@ every way it can end tells Ryan what changed and what to run next.**
       exports for shared-dev.
    9. `## Settings`: `| Variable | Default | Meaning |` for every `BACKFILL_*`.
    10. `## What was tested` and `## What this does not solve`.
-6. **Prove it locally.** Run `--help`, every command with `--dry-run`, and
-   each argument error. Then start a throwaway Postgres with
-   `uv run ${CLAUDE_SKILL_DIR}/scripts/localpg.py start` (plain
-   PostgreSQL 16, no TimescaleDB; `stop` removes it), create the table's
-   shape with the target rows and decoys the window must leave alone, and
-   run each command with `BACKFILL_PORT=55432 --host localhost`. Force
-   every failure path and check the last log line and the rows each time:
+6. **Prove it locally.** From the repo root, run `--help`, every command
+   with `--dry-run`, and each argument error. Start plain PostgreSQL 16 with
+   `uv run tools/localpg.py start`. Create the table's shape with the target
+   rows and decoys the window must leave alone. Set `BACKFILL_PORT=55432`
+   in the environment and pass `--host localhost` to each job command.
+   Force every failure path and check the last log line and the rows each time:
    - a count that differs from `--expect`;
    - a lock timeout: hold a row lock in another session, set
      `BACKFILL_LOCK_TIMEOUT=1s`;
-   - a lost connection mid-write: run through `localpg.py proxy --listen
-     55433`, hold a row lock, kill the proxy while the write waits;
+   - a lost connection before commit: run `uv run tools/localpg.py proxy --listen 55433`,
+     point the job at `BACKFILL_PORT=55433` and kill the proxy while the write waits on a row lock;
    - the guard: rerun while that orphaned backend still waits, with
-     `BACKFILL_WAIT_SECONDS=0`;
+     `BACKFILL_PORT=55432` and `BACKFILL_WAIT_SECONDS=0`;
+   - an uncertain commit: restart the proxy with `--drop-on-commit`, run the
+     write through it and verify that the stop directs Ryan to run `check`;
    - a read that cannot connect (a closed port);
    - a rerun after success, and `restore` twice.
+
+   Run `TSDB_SCRIPTS_LOCALPG_PORT=55432 task check` against the running
+   server, then remove it with `uv run tools/localpg.py stop`.
 7. **Rehearse on shared-dev** whenever the script writes or uses
    TimescaleDB: REQUIRED SUB-SKILL shared-dev, in a scratch schema through
    `BACKFILL_SEARCH_PATH` and `BACKFILL_WRITE_ROLE`.
@@ -131,15 +135,15 @@ every way it can end tells Ryan what changed and what to run next.**
 
 ## Error handling
 
-`references/fix.py` implements each rule; a new script keeps all of them.
+Use the shared library for connection handling, write outcomes and retries.
 
 - **Exit statuses**: 0 done; 1 stopped part way; 2 a bad argument or
   setting, found before the first connection; 130 interrupted.
 - **Validate before connecting**: every argument and setting, including
   anything that reaches SQL.
 - **One unit, one transaction, one connection**: an hour, a day or a month,
-  sized to finish well inside the statement timeout. A failure leaves the
-  units before it done and its own rolled back, or unknown.
+  sized to finish well inside the statement timeout. Earlier committed
+  units stay done when a later unit fails.
 - **A write changes exactly what was counted.** Its transaction raises,
   and so rolls back, unless the rows it touched equal the rows counted or
   saved. Running a finished unit again changes nothing (`IS DISTINCT FROM`,
@@ -147,11 +151,14 @@ every way it can end tells Ryan what changed and what to run next.**
 - **Back up what cannot be rebuilt**: COPY the rows to `backups/` before
   they change, check the file's row count against the count, and give
   `restore` a way back that can itself run twice.
-- **Classify a failure by its SQLSTATE.** With one, the server answered
-  and the transaction rolled back: "failed and changed nothing". Without
-  one, the connection failed before an answer: a read is retried a bounded
-  number of times; a write is never retried, and the stop says it "may have
-  committed or may still be running" and to run `check` first.
+- **Report a failed write by phase.** Failure to open a connection writes nothing.
+  If the transaction fails before sending COMMIT, its changes roll back,
+  even if the backend takes time to notice a lost connection. A confirmed
+  rollback at COMMIT also changes nothing. An unclear COMMIT reply means
+  the unit may have committed. Run `check` first. After a confirmed commit,
+  a log or state-file failure leaves the unit committed. A `single` refresh
+  that fails after dispatch can be partly done. Rerun that unit. See
+  “Phases of a write” in `~/.claude/plans/2026-11-30/tsdb-scripts-python-conventions.md`.
 - **Guard every write**: wait until no earlier session of the script
   (matched by `application_name`) is running, up to
   `BACKFILL_WAIT_SECONDS`, then stop.
@@ -180,15 +187,17 @@ every way it can end tells Ryan what changed and what to run next.**
   `PGPASSWORD` and `PGSERVICE` from its environment. Never read or print
   `~/.pgpass`, `connections.env` or a token, and never put a database URL on
   a command line.
-- **No write is ever retried** after its connection failed.
+- **Leave retries to the library.** Reads have bounded connection retries.
+  `Run.write` retries only confirmed rollbacks for lock timeout (`55P03`),
+  serialization failure (`40001`) or deadlock (`40P01`).
 
 ## Common mistakes
 
 - **Looping over every database in one run.** A failure halfway leaves
   databases in different states and one log for all of them. One `--host`
   per run; the README's Order lists the databases.
-- **Treating a failed write as "nothing changed".** Without an SQLSTATE it
-  may have committed. Say so, and send Ryan to `check`.
+- **Treating a lost COMMIT reply as a rollback.** Run `check` on the same
+  host before attempting another write.
 - **Writing without the guard.** A rerun after a dropped connection can run
   next to the old backend, which is still working.
 - **A shell script.** New scripts are Python. A shell wrapper around `psql`

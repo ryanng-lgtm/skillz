@@ -95,6 +95,8 @@ statement per psql, never a held transaction):
 The job's own commands (create, check, verify, expose) are scripts in a
 tsdb-scripts folder, written with the create-scripts skill.
 
+For Python jobs, `tsdb_scripts.units` is the runner. A failed unit reports a nonzero exit status and a `STOPPED` line. The `UNIT FAILED` and `RUN DONE` lines belong to `runner.sh`.
+
 Write the units file (tab separated: `group`, `unit`, `mode`, `statement`)
 with a small generator, one line per unit; `mode` is `read`, `write` or
 `cmd`. Then run it with the bundled runner, or copy the runner into the job's
