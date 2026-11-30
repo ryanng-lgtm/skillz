@@ -54,7 +54,8 @@ every way it can end tells Ryan what changed and what to run next.**
    | `README.md` | Step 5 |
    | `sql/*.sql` | Static DDL only, such as staging caggs |
 
-3. **Start from `~/Documents/GitLab/tsdb-scripts/examples/fix.py`.**
+3. **Start from the closest of `examples/fix.py`, `examples/load.py` and
+   `examples/backfill.py` in tsdb-scripts.**
    Import the CLI, settings and database operations from `tsdb_scripts`.
    Keep the job's docstring, `JOB`, window, expected count, SQL and commands
    in `<verb>.py`. The project supplies psycopg. Use the standard library
@@ -148,9 +149,12 @@ Use the shared library for connection handling, write outcomes and retries.
   and so rolls back, unless the rows it touched equal the rows counted or
   saved. Running a finished unit again changes nothing (`IS DISTINCT FROM`,
   `NOT EXISTS`, delete-then-insert per window).
-- **Back up what cannot be rebuilt**: COPY the rows to `backups/` before
-  they change, check the file's row count against the count, and give
-  `restore` a way back that can itself run twice.
+- **Back up what cannot be rebuilt.** Reserve the host's backup directory
+  with `run.backup_directory()`. For each counted delete, use
+  `run.delete_with_backup()`. It checks the `DELETE … RETURNING` count
+  against the expected count and syncs the backup before COMMIT in the
+  same transaction. For an update, lock the old rows with `SELECT … FOR UPDATE`
+  and sync their backup in the modifying transaction. Make `restore` safe to run twice.
 - **Report a failed write by phase.** Failure to open a connection writes nothing.
   If the transaction fails before sending COMMIT, its changes roll back,
   even if the backend takes time to notice a lost connection. A confirmed
@@ -158,7 +162,7 @@ Use the shared library for connection handling, write outcomes and retries.
   the unit may have committed. Run `check` first. After a confirmed commit,
   a log or state-file failure leaves the unit committed. A `single` refresh
   that fails after dispatch can be partly done. Rerun that unit. See
-  “Phases of a write” in `~/.claude/plans/2026-11-30/tsdb-scripts-python-conventions.md`.
+  [Phases of a write in the tsdb-scripts README](https://gitlab.com/openmarketxyz/go-backend/tsdb-scripts/-/blob/main/README.md#phases-of-a-write).
 - **Guard every write**: wait until no earlier session of the script
   (matched by `application_name`) is running, up to
   `BACKFILL_WAIT_SECONDS`, then stop.
@@ -183,8 +187,8 @@ Use the shared library for connection handling, write outcomes and retries.
 
 - **Nothing runs on ore or cme without Ryan's go** for that database in
   the current request: reads, and each write step separately.
-- **Credentials stay unread**: libpq reads `~/.pgpass`; the script removes
-  `PGPASSWORD` and `PGSERVICE` from its environment. Never read or print
+- **Credentials stay unread**: libpq reads `~/.pgpass`. The shared CLI clears
+  every `PG*` environment variable. Never read or print
   `~/.pgpass`, `connections.env` or a token, and never put a database URL on
   a command line.
 - **Leave retries to the library.** Reads have bounded connection retries.
@@ -208,9 +212,10 @@ Use the shared library for connection handling, write outcomes and retries.
 - **A README without Order, Rollback or What was tested.** Ryan runs from
   the README; those are the sections he needs at 3am.
 - **Refreshing a continuous aggregate as if it were a plain write.**
-  `CALL refresh_continuous_aggregate` cannot run in a transaction, so it
-  gets its own guarded autocommit connection. Over a range whose source
-  tier no longer holds the rows, a refresh deletes them: that is
-  backfill-setup's territory (its Rules), not a fix script's.
+  Build each refresh with `units.refresh(..., refreshable_views=REFRESHABLE_VIEWS)`,
+  using the job's permitted views and their UTC bucket widths. Dispatch
+  it as a `single` unit through `run_units`. Refreshing a range after its
+  source rows expire deletes that history. Follow backfill-setup's expose
+  gates before adding a real view.
 - **Settings without the `BACKFILL_` prefix,** or a number in the code with
   no comment saying where it came from.
