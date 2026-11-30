@@ -43,7 +43,9 @@ Driving and verifying deployments of ArgoCD-managed applications with the
 (tsdb-gateway, tsdb-move, metadata-instrument, streamd and the other Go
 services). The service's behavior after deploy is trace-debug; glab owns
 the MR and pipeline commands; chart or infra changes belong in the
-infrastructure repo (read its AGENTS.md first).
+infrastructure repo (read its AGENTS.md first). tsdb-scripts MRs (the
+create-scripts skill) have no deploy, but merging one still goes through
+the consent gate below.
 
 ## Consent gate
 

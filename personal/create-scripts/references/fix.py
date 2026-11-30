@@ -84,22 +84,44 @@ class Settings:
     wait_seconds: int
     log_dir: Path
     backup_dir: Path
+    # Rehearsal on shared-dev: a scratch schema first on the search path, and
+    # the role write sessions take. Both empty on ore and cme.
+    search_path: str
+    write_role: str
 
     @classmethod
     def from_env(cls) -> Settings:
+        """Reads the settings; raises ValueError on a value that is not valid."""
         env = os.environ.get
-        return cls(
-            port=int(env("BACKFILL_PORT", "5432")),
+
+        def number(name: str, default: str) -> int:
+            value = env(name, default)
+            if not value.isdigit():
+                raise ValueError(f"{name} must be a whole number, got {value!r}")
+            return int(value)
+
+        settings = cls(
+            port=number("BACKFILL_PORT", "5432"),
             dbname=env("BACKFILL_DB", "data"),
             user=env("BACKFILL_USER", "tsdb"),
             lock_timeout=env("BACKFILL_LOCK_TIMEOUT", "5s"),
             statement_timeout=env("BACKFILL_STATEMENT_TIMEOUT", "2min"),
-            read_attempts=int(env("BACKFILL_READ_ATTEMPTS", "3")),
-            read_retry_seconds=int(env("BACKFILL_READ_RETRY_SECONDS", "30")),
-            wait_seconds=int(env("BACKFILL_WAIT_SECONDS", "900")),
+            read_attempts=number("BACKFILL_READ_ATTEMPTS", "3"),
+            read_retry_seconds=number("BACKFILL_READ_RETRY_SECONDS", "30"),
+            wait_seconds=number("BACKFILL_WAIT_SECONDS", "900"),
             log_dir=Path(env("BACKFILL_LOG_DIR", str(SCRIPT_DIR / "logs"))),
             backup_dir=Path(env("BACKFILL_BACKUP_DIR", str(SCRIPT_DIR / "backups"))),
+            search_path=env("BACKFILL_SEARCH_PATH", ""),
+            write_role=env("BACKFILL_WRITE_ROLE", ""),
         )
+        name = r"[a-z_][a-z0-9_]*"
+        if settings.search_path and not re.fullmatch(rf"{name}(,{name})*", settings.search_path):
+            raise ValueError(f"BACKFILL_SEARCH_PATH must be a comma list of schema names, got {settings.search_path!r}")
+        if settings.write_role and not re.fullmatch(name, settings.write_role):
+            raise ValueError(f"BACKFILL_WRITE_ROLE must be a role name, got {settings.write_role!r}")
+        if settings.read_attempts < 1:
+            raise ValueError("BACKFILL_READ_ATTEMPTS must be at least 1")
+        return settings
 
 
 class Stop(Exception):
@@ -153,8 +175,12 @@ class Run:
     def options(self, mode: str) -> str:
         s = self.settings
         options = f"-c lock_timeout={s.lock_timeout} -c statement_timeout={s.statement_timeout} -c timezone=UTC"
+        if s.search_path:
+            options += f" -c search_path={s.search_path}"
         if mode == "read":
             options += " -c default_transaction_read_only=on"
+        elif s.write_role:
+            options += f" -c role={s.write_role}"
         return options
 
     def connect(self, mode: str, app: str = APP_NAME) -> psycopg.Connection:
@@ -437,7 +463,10 @@ def main(argv: list[str]) -> int:
     for name in ("PGPASSWORD", "PGSERVICE", "PGSERVICEFILE"):
         os.environ.pop(name, None)
     os.umask(0o077)
-    settings = Settings.from_env()
+    try:
+        settings = Settings.from_env()
+    except ValueError as error:
+        fail(str(error))
     if args.dry_run:
         dry_run(settings, args)
         return 0
