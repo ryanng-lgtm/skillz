@@ -56,6 +56,18 @@ Updates and proposals, a few paragraphs:
 - Says what he ruled out and how, and gives the rollback when there is risk.
 - Ends with a question or a cc: "What do y'all think?".
 
+Answering a teammate's list of questions, a few points:
+
+- One lead-in line, no greeting: "aight to address yr questions:"
+- Keeps their numbering, one number per question. A question with several parts gets lowercase dash bullets under its number, one per part.
+- Each point starts with the answer, then the reason in a clause: "nope no code changes needed, its correct this month"
+- Short-reply spelling throughout: lowercase starts, "i" mostly lowercase (an "I'll" slips in), apostrophes dropped, no closing periods, yr/tht/tmr/alrdy/peeps, "yep", "nope", "kinda cooked".
+- Says who does what next and when, plainly: "ill let <them> know tmr", "thts gonna be an ask to <owner>"
+- Names where a fact came from: "i checked with <name> that …", "I asked my agent, and it might be possible …"
+- Side facts go in parentheses: "(i dont have access to the admin panel)"
+- Calls people by role, not by id or count: "the other 4 non-staff people". Leaves out numbers the reader didn't ask for.
+- Stops after the last point, no sign-off.
+
 ## Chat register — Discord/Slack
 
 Not for OM Chat; use the OM Chat register above.
