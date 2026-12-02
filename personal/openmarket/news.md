@@ -214,6 +214,10 @@ What each tool here fills in when a field is omitted — the defaults and omit-r
   - `fresh` — Default is fresh-or-same-view: the same view re-plotted the same day reuses its workspace.
   - `live` — Default TRUE everywhere (a plotted view stays live).
   - `unfollow` — Control op: stop the live view on the target workspace (default: the whole view; pass `source` to drop one member).
+- `news_add`
+  - `provider` — Vendor: 'synoptic', the default and the only vendor whose streams are added.
+  - `goal` — Absent: every post.
+  - `classifier` — Absent: the setting news.auto_watch.classifier.synoptic.
 - `news_brief` · `news_brief_read`
   - `limit` — list only: how many of the newest stored briefs to return, 1..60 (default: all stored).
 - `news_brief`
@@ -256,6 +260,7 @@ Every `om` command this skill covers, one line each with its action name — che
 - `om chart pins` (action: `chart_pins`) — plot ANY event sources on a chart in ONE call: news feeds, custom inbound watches, and price alerts (their fires), mixed freely.
 
 - `om news` (action: `news_overview`) — Show each news vendor's credential status and the user's own feeds across vendors (Fast alerts, Topics, Streams), each row with where its matches land.
+- `om news add` (action: `news_add`) — Add a Synoptic stream to the user's feeds: follows it, records it, and attaches the watch that delivers its posts.
 - `om news billing` (action: `news_billing`) — READ the user's Fast-alerts plan: plan name, slots used of the balance and how many are free, paused alerts, payment-failed state, a scheduled cancel or slot drop with its date, the renewal date, exempt status, and any Synoptic Streams held (billed separately).
 - `om news brief` (action: `news_brief`) — The daily brief.
 - `om news brief list` (action: `news_brief_read`) — List the stored daily briefs, newest first, without their bodies.

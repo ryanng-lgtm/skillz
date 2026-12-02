@@ -62,6 +62,12 @@ Quick routing — the common asks, each row a recipe (tool + the decisions to ma
 | "plot / place @scope/name (or my watch) on a chart" as a layer | `chart_layers` when the home's `charts.layers` setting is on (the default): `refs` plus `here: true`, `workspace: <id>` or `market: EXCHANGE:SYMBOL`; a watch of the user's is shared privately first: the card says so and supplies `yes` (never set it yourself), and `dry_run: true` previews the share. `chart_pins` when the setting is off. |
 | "what's on my chart?" | `chart_refresh` with the workspace id omitted — never answered from `chart_list`. |
 | "plot watch readings" | `chart_series_push`; read §"Numeric series" or §"Chart targets" for a main plot. |
+| "chart my data as a pie / heatmap / bars / table" | `feed_list`, then ONE `chart_indicator_add` FEED view; §"Own data". |
+| "set up a stream", "my sensor posts every N seconds", "stream my prices" | `watch_kit` with the sentence, then its handoff; connect-source.md §"Stream your own numbers". |
+| "push fast or frequent numbers" | `reading_push`. Stored grain: Free 1 an hour, Plus 1 a minute, Pro and Business 1 a second on 10 or 50 feeds. |
+| "show it as candles" | One FEED add, `plot: "candles"`, `fold: "ohlc"` (open, high, low, close[, volume]) or `"range"` (one column). |
+| "bands / a smoothed line / a signal over my series" | A wrun package with the feed as its `series` input (indicators.md). |
+| Text, over 8 categories per feed, or no time | A snapshot: `chart_panel_push` or `chart_widget_push`. |
 | "make a watchlist of …", "add SOL to my watchlist", "what's on my watchlist?" | The app's own watchlists: `watchlist_list` for the ids, `watchlist_create`, `watchlist_add_symbols` (refs `EXCHANGE:SYMBOL` off a `markets` row or `symbol_resolve`; an unknown ref is refused with candidates), `watchlist_get`. Never build a panel instead, and never call a panel a watchlist. |
 | "show a table or comparison beside the chart" | `chart_panel_push`; read §"Panels". |
 | "show a book, feed or timer" | `chart_widget_push`; read §"Widgets". |
@@ -237,11 +243,67 @@ When `role` is **`VIEWER`**:
 
 When `role` is `HOST`/`CO_HOST` (or absent — your own workspace), chart actions work as normal.
 
+## Own data
+
+Chart the user's own feeds as any view kind: `feed_list`, then one FEED view.
+
+- `feed_list` gives each feed's address, columns, cadence and stored grain; never guess an address or a column.
+- The add: `indicatorType: "FEED"`, `settings` `{address, plot, fold, columns}`; `window` (`range` or the `last` N rows), `pane`, `title` and `units` are optional.
+- `plot` and `fold` come from the table below; a kind with one fold takes it when `fold` is left out.
+- `columns`: 1 to 8 columns of the feed, or `@scope/name:column` from up to 16 feeds.
+- Candles: `ohlc` takes open, high, low, close and an optional volume, in that order; `range` takes one column and draws each bar's open, high, low and close of it.
+- A refused kind, fold or column count names what fits before any card; retry with that, never another guess.
+- A FEED view is the same for every viewer, live, with the daemon off; a pushed panel or widget is a snapshot.
+
+<!-- AUTO: CHART VIEWS — do not edit by hand. Regenerate with `bun packages/cli/scripts/gen-skills.ts` -->
+
+| kind | family | draws | folds: columns | feed | rows |
+| --- | --- | --- | --- | --- | --- |
+| line | series | A line over time | time 1-8 | yes | 2000 |
+| area | series | A filled area over time | time 1-8 | yes | 2000 |
+| histogram | series | A bar per reading over time | time 1 | yes | 2000 |
+| step | series | A stepped line over time | time 1-8 | yes | 2000 |
+| markers | series | A dot per reading over time | time 1 | yes | 2000 |
+| levels | series | Horizontal bars at price levels | none | no | 512 |
+| inset | series | A small strip docked to the top or bottom of the price pane | none | no | 2000 |
+| bars | panel | Bars per category, index or time | latest 1-128 | yes | 2000 |
+| line | panel | Lines per category, index or time in a panel | none | no | 2000 |
+| scatter | panel | One value against another | pair 2 | yes | 2000 |
+| histogram | panel | How often values fall in each range | bins 1 | yes | 2000 |
+| pie | panel | Slices of a whole | latest 1-24 | yes | 24 |
+| heatmap | panel | A grid of cells coloured by value | grid 1-16, calendar 1 | yes | 2000 |
+| table | panel | Rows and columns of cells | rows 1-7 | yes | 32 |
+| tiles | panel | A tile per value with a caption | latest 1-24 | yes | 24 |
+| card | widget | A card of labelled values on the chart | latest 1-12 | yes | 12 |
+| ladder | widget | Sizes per price, docked to one side | none | no | 64 |
+| feed | widget | A list of stamped lines | none | no | 50 |
+| meter | widget | One value as a filled gauge | latest 1-2 | yes | 1 |
+| drawings | widget | Lines, boxes, labels and markers placed on the chart | none | no | 256 |
+| candles | candles | A candle per bar: open, high, low and close | range 1, ohlc 4-5 (open, high, low, close, volume) | yes | 2000 |
+
+<!-- AUTO: END CHART VIEWS -->
+
+## Run a job on your assistant's computer
+
+A scheduled job on Grok Bot, Claude Code or a self-hosted agent that pushes readings to a feed; read before setting one up.
+
+- Push at least once per the feed's declared cadence, each row stamped with the slot it measured; a re-send of a slot replaces its reading.
+- A run that fails pushes nothing, never a zero; send an ok column when partial results are possible.
+- Routines start minutes late; schedule at the cadence you declare.
+- A feed that declares a cadence and goes stale or offline is reported once, with one line when it is back (`feeds.quiet_notices`, on by default). `feed_show` and `feed_list` give `observed_cadence_s` and, while late, `late_s`.
+- Push key: the user runs `om feed key <name>` at a terminal and stores it where the provider keeps secrets; never ask for a key in chat.
+- Make it public: the user runs `om feed publish <name>` at a terminal.
+- Grok Bot: a routine, every 5 minutes at the fastest, calls `feed_append` on `agent.<name>`; no key is needed.
+- Claude Code cloud scheduled task: hourly at the fastest; allow `relay.openmarket.xyz`, keep the push key as a network secret for that host, and POST `{"rows":[[stamp, v1, ...]]}` to `https://relay.openmarket.xyz/api/v2/feeds/@<user>/<name>/rows`.
+- Hermes or OpenClaw: a cron job POSTs rows to the same address with the push key from the environment; Hermes `--no-agent` runs it with no model.
+- A rule on the feed is a timer `check` whose read names the feed: `read: {"mood": {feed: "@<user>/agent.<name>"}}` (watch.md §"Timer source").
+
 ## Numeric series
 
 Use `chart_series_push` for numeric history, price levels or a compact inset; a watch source keeps the plot updated from committed readings, a metric source as each bar closes.
 
-`om chart series push` takes one source: `--watch <slug> --key <key>`, `--metric <metric>`, or `--times <json> --values <json>`.
+`om chart series push` takes one source: `--watch <slug> --key <key>`, `--metric <metric>`, `--feed <@scope/name> --key <column>`, or `--times <json> --values <json>`.
+A feed source mounts a Feed pane (lower or overlay) or sets the main plot to the feed's `OM` target; `om feed append` writes such a feed from any job.
 Use `--id` to replace the same plot and `--clear` to remove it. Watch publication needs the `series_watch_follow` effect in chat.
 A metric source reads the pane's market and interval unless `selector` is given, and the daemon follows it: a forming series is recomputed as each new bar of that interval opens and keeps reading the forming bar; `--bar closed` (action: `source.bar: "closed"`) makes the newest row the last closed bar, the value an alert rule reads, recomputed as each bar closes, which is what a stock indicator add uses.
 
@@ -255,7 +317,7 @@ A metric source reads the pane's market and interval unless `selector` is given,
 Action inputs put level options in `levels`, inset options in `inset`, and main cadence in `cadence_s`.
 Levels use strictly monotonic `prices`, matching `values` and optional hex `colors`, with no `times`.
 Main plots floor seconds to their cadence grid and keep the last reading per bucket.
-Supported grids are 1m, 5m, 15m, 30m, 1h, 4h, 1d and 1w.
+Supported grids are 1s, 5s, 15s, 30s, 1m, 5m, 15m, 30m, 1h, 4h, 1d and 1w.
 Limits: 2000 time rows, 512 levels, 16 series per chart, 8 per group, and 96 KiB for the whole intent.
 
 ## Panels
@@ -867,6 +929,10 @@ What each tool here fills in when a field is omitted — the defaults and omit-r
   - `cursorTimestamp` — Seek-intent focus within [startTime, endTime]; defaults to the midpoint.
 - `chart_widget_push`
   - `kind` — default "card"
+- `feed_append`
+  - `columns` — Default: value.
+  - `title` — Default: name.
+  - `cadence` — Default: irregular.
 - `nervous_status`
   - `limit` — default 20
 
@@ -952,7 +1018,7 @@ Every `om` command this skill covers, one line each with its action name — che
 - `om chart scan push` (action: `chart_scan_push`) — Replace the transient scan canvas and run HUD with a complete snapshot.
 - `om chart screenshot` (action: `chart_screenshot`) — Render a PNG snapshot of a workspace by short id or share-link URL.
 - `om chart select` (action: `chart_workspace_select`) — Make a workspace the ACTIVE one: this connection's live session moves to it, it becomes the saved default, and every later chart action with `workspaceId` omitted lands on it.
-- `om chart series push` (action: `chart_series_push`) — Plot numeric history from watch readings, installed series, metrics or supplied rows, plus custom labeled price levels with a bar height cap.
+- `om chart series push` (action: `chart_series_push`) — Plot numeric history from watch readings, installed series, metrics, a relay feed or supplied rows, plus custom labeled price levels with a bar height cap.
 - `om chart show` (action: `chart_show`) — Read a workspace's content (symbol, interval, indicators, drawings, layout, and whether it shows a monitor grid) by its short id or share-link URL, WITHOUT joining a live session.
 - `om chart status` (action: `chart_status`) — Report the connection to each active chart workspace (whether it is connected, this connection's agent id, and changes still waiting to apply), plus `panes`: what the user's tab last reported per pane (its market key `transformations` and `loadState` loaded / empty / error with `rowCount` and the held range), the way to tell whether a market on the chart actually has data.
 - `om chart symbol` (action: `chart_symbol`) — Change a chart pane's symbol (e.g. BTCUSDT on BINANCE_FUTURES → ETHUSDT on BINANCE_FUTURES, or AAPL/USD on POLYGON).
@@ -960,6 +1026,11 @@ Every `om` command this skill covers, one line each with its action name — che
 - `om chart view` (action: `chart_view`) — Set the visible time range on a chart pane (ephemeral: the workspace stores nothing).
 - `om chart widget push` (action: `chart_widget_push`) — Show a card, orderbook ladder, event feed, progress meter or drawings (lines, boxes, labels, polylines and markers) on a chart.
 
+- `om feed append` (action: `feed_append`) — Add readings to a private feed under your account, declaring it on first write; answers the address and an OM chart target per column.
+- `om feed show` (action: `feed_show`) — Read a feed's head: its state, readings held, newest stamp, grain, columns, how often it really pushes and how late it is, and an OM chart target per column.
+
 - `om nervous status` (action: `nervous_status`) — Recent nervous-system receipts, newest first: event-driven chart moments (news, alert, and strategy fires) with a story, per-verb outcomes, and the live view link; skipped ones carry the reason.
+
+- `om series feeds` (action: `feed_list`) — List the user's own data feeds: address, columns, cadence, stored grain and the watch, series, chart series or account feed each belongs to.
 
 <!-- AUTO: END COMMAND REFERENCE -->

@@ -38,8 +38,23 @@ om watch create "CI failures" --inbound --goal "Fire on real CI failures on main
 - `--inbound` means there is no vendor stream: the watch IS the endpoint. The create prints the door once: the `/ingest/v1/<watch>` endpoint plus a bearer token, shown exactly once (only its hash is stored). Losing or leaking the token has one answer, `om watch rotate-token <watch>`, and rotation is revocation.
 - The default classifier (`llm_every_event`) judges every push against the goal under the watch's normal daily budgets, so a chatty source still yields a clean journal. `--classifier-mode accept_all` journals everything and is the user's explicit opt-out, same doctrine as `news.md`.
 - Delivery, channels, muting, and noise tuning are ordinary watch mechanics (`watch.md`); find the saved feed with `om watch list`.
+- Numbers alone (a sensor, a meter, a script's readings) take the rows door beside the event door, with no event, no classifier and no daily cap; anything to read or judge stays on the event door. Set them up per §"Stream your own numbers".
 
 Then build the glue that feeds the door. Build everything you can reach yourself (the watch, the goal, the glue script, the test push); the user's hands are for the one thing only they can touch.
+
+## Stream your own numbers
+
+A sensor, a script or a price that posts numbers on a clock: declare the stream on the watch, hand one command, then chart it.
+
+- From chat: `watch_kit` with the sentence, then the composer's handoff, which carries the create.
+- Create the watch with `readings`: `cadence_s` (1, 5, 15, 30, 60 and up, 0 irregular) and its `columns` in order, each `{key, unit?, combine?}`. `om watch create "Meter" --inbound --cadence 5s --column temp:°C --column hum:%`.
+- Hand one command from the result's `stream_setup`: `push_command` for a script on this machine (no token), or `token_command` run in a terminal, which prints the rows curl with the token once.
+- A row is `[ts or null, v1, ...]` in declared order; `columns` may be left out.
+- From chat: `reading_push` with `watch` and `rows`; never `event_push` for numbers.
+- Stored grain: the coarser of the cadence and the plan (Free 1h, Plus 1m, Pro and Business 1s on 10 or 50 feeds). `stored` says when the plan is coarser; an open chart shows every push live on any plan.
+- Columns named `open`, `high`, `low`, `close`, `volume` take first, max, min, last, sum by name; other columns take `last` unless they name a rule.
+- An edit with new columns starts a new feed version, earlier rows keep theirs; a unit, rule or cadence updates in place. `stream_setup.change` says which.
+- Chart it from `stream_setup.layout`: the `next` steps add each pane through `chart_indicator_add` (chart-actions.md §"Own data"). Three or more columns: write the layout at create (watch.md §"Feed layout"). OHLC columns draw as `plot: "candles"`, `fold: "ohlc"`, open, high, low, close, volume in that order.
 
 ## The six lanes
 
@@ -106,5 +121,5 @@ The word "configured" is banned as an endpoint. Nothing here is done because it 
 
 - **The source cannot reach the daemon port.** The door lives on the daemon's HTTP bind, loopback by default: a CI webhook aimed at a laptop's localhost will simply never arrive. A remote sender needs a reachable door: the always-on VPS install, an SSH tunnel (`ssh -L`), or a TLS-terminating proxy in front of the daemon. Never a bare non-loopback bind: that sends the bearer token in cleartext.
 - **No event within the expected cadence.** Recheck the glue, not the watch: is the poller actually running, did the rule match anything, what status did the sender log? 401 is the token (rotate and re-key the sender), 409 is a paused watch (`om watch resume`), 422 is a missing or oversized `text`.
-- **The daily ingest cap.** Accepted pushes are bounded per watch per UTC day (default 2000, `--ingest-daily-cap`); past it the door answers 429 with `retry_at`. A source that hits it needs the cap raised or the glue made choosier; duplicates never spend the cap.
+- **The daily ingest cap.** Accepted pushes are bounded per watch per UTC day (default 2000, `--ingest-daily-cap`); past it the door answers 429 with `retry_at`. A source that hits it needs the cap raised, the glue made choosier, or its numbers moved to the rows door, which spends none; duplicates never spend the cap.
 - **Daemon down.** `om status`, then `om service start` (or `om service install` if none exists): fires only flow while the daemon runs, and saying so beats letting the user wait on pings that cannot arrive.

@@ -69,11 +69,11 @@ A metadata name becomes its accessor by lowercasing and collapsing every run out
 **Kit modules.** `src/sdk/ta.ts` has ten siblings, every scaffold ships them, and the compiler reads a module only when the source imports it. Same shape as the TA classes (construct in `init()`, `update()` once per bar, `reset()` from `reset()`), no allocation per bar, `f64` everywhere with NaN for nothing:
 
 - `./sdk/fmt`: `TextBuilder`, the allocation-free line builder the generated `sb_*` calls write into; `price`, `pct`, `signed`, `compact`, `time`, `duration`, and `mask` (`sb_mask(x, "#.##")`: Pine's `str.tostring(x, mask)` as TradingView spells it).
-- `./sdk/clock`: `Clock` (hour, weekday, day/week/month keys, is-new-period, bar index, inferred interval, named zones with DST) and `Session` (`"HHMM-HHMM"` in a zone on listed weekdays, Sunday = 0).
-- `./sdk/resample`: a higher timeframe from the chart's own bars, the built-ins' Timeframe semantics: `Resampler(tf.*, waitForClose)` fed `update(t, trade_date, o, h, l, c, v)` per bar (5m..4h rolling epoch keys, 1D/1W on `time.trade_date`; `closed()`, `last`, `forming`, `confirmed()`, `refused()`), `ClosedWindow` (push on `closed()`, `mean`/`wma`/`stdev`/`highest`/`lowest`/`sum`/`vwma`/`back` with the forming value as `x, withX`), `Smoothed("ema" | "rma", p)` (`commit`, `value`, `peek`). `refused()` blanks nothing: write NaN to every output while it is true.
+- `./sdk/clock`: `Clock` (hour, weekday, day/week/month keys, is-new-period, bar index, inferred interval, named zones with DST; name the zone, `new Clock("UTC")` included) and `Session` (`"HHMM-HHMM"` in a zone on listed weekdays, Sunday = 0); a day with several windows (`"0900-1200,1300-1600"`) is `Sessions`, `window()` naming the one the bar is in.
+- `./sdk/resample`: a higher timeframe from the chart's own bars, the built-ins' Timeframe semantics: `Resampler(tf.*, waitForClose)` fed `update(t, trade_date, o, h, l, c, v)` per bar (5m..4h rolling epoch keys, 1D/1W on `time.trade_date`; `closed()`, `last`, `forming`, `confirmed()`, `refused()`), `ClosedWindow` (push on `closed()`, `mean`/`wma`/`stdev`/`highest`/`lowest`/`sum`/`vwma`/`back` with the forming value as `x, withX`), `Smoothed("ema" | "rma", p)` (`commit`, `value`, `peek`). `refused()` blanks nothing: write NaN to every output while it is true. A higher-timeframe value of any TA class, with a live last bar: `Htf(tf.HOUR, new Ema(20), new Ema(20))` (`waitForClose` false adds the forming candle), `HtfHlc` for a class fed high, low and close (`Atr`, `Stoch`); `Stepped(main, scratch)` is the same commit-and-peek on the chart's own bars.
 - `./sdk/color`: `ink.*` packed colors, `fromHex`, `alpha`, `mix`, `fromGradient` (Pine's `color.from_gradient`, alpha-weighted as TradingView blends), `lighten`, `darken` for drawing handles; `fromPacked(p_<name>())` reads a `param.color` into such a colour (never `i32(p_<name>())`, which paints purple or cyan); `ColorScale`, `Thresholds` for a `color_by` bucket.
 - `./sdk/ta-plus`: 26 textbook indicators the catalog lacks (`Dema`, `Tema`, `Zlema`, `Trix`, `Kama`, `Ultimate`, `Vortex`, `Aroon`, `Choppiness`, `AccDist`, `Nvi`, `Pvi`, `Pvt`, ...).
-- `./sdk/stats`: `stats.*` list math over a `StaticArray<f64>` (`mean`, `stdev`, `slope`, `correlation`, `median`, `percentile`, ...), `History` (`x[n]`: `push` first in `onBar()`, then `ago(n)`), `List` (Pine's `array` with its capacity fixed in `init()`: `push` refuses when full, `pushEvict` drops and returns the oldest, `pop`, `shift`, `unshift`, `get`/`set`/`insert`/`remove` with a negative index counting from the end, `sort`, `sum`/`mean`/`min`/`max`/`stdev`), `HandleRing` (the newest N drawing ids; `push(id)` returns the oldest id to delete, or -1) and `roundTo(x, decimals)` (halves away from zero, Pine's `math.round(x, n)`).
+- `./sdk/stats`: `stats.*` list math over a `StaticArray<f64>` (`mean`, `stdev`, `slope`, `correlation`, `median`, `percentile`, ...), `History` (`x[n]`: `push` first in `onBar()`, then `ago(n)`), `List` (Pine's `array` with its capacity fixed in `init()`: `push` refuses when full, `pushEvict` drops and returns the oldest, `pop`, `shift`, `unshift`, `get`/`set`/`insert`/`remove` with a negative index counting from the end, `sort`, `sum`/`mean`/`min`/`max`/`stdev`), `HandleRing` (the newest N drawing ids; `push(id)` returns the oldest id to delete, or -1) and `roundTo(x, decimals)` (halves away from zero, Pine's `math.round(x, n)`). For a class of your own, Pine's `array<UDT>` is `Pool<T>` (objects built once, `add()` recycles) and `x[n]` is `HistoryOf<T>` (`record()` once per bar, then `ago(n)`); the newest N drawings of one kind are `HandlePool<LineHandle>` (Pine's `max_lines_count`); Pine's `map<float, float>` is `FixedMap`, `matrix<float>` is `Matrix`. Compare two computed prices with `approxEq`, `approxGt`, `approxLt`, `approxGe`, `approxLe` or `withinTol` (Pine's 1e-10 slack), never `==`.
 - `./sdk/orderflow`: `delta`, `deltaPct`, `Cvd`, `VolumeProfile` (POC, value area), `BookImbalance`, `Absorption`, `LiquidationBurst`.
 - `./sdk/levels`: `PeriodLevels`, `SessionLevels`, `PivotPoints` (standard, fibonacci, camarilla, woodie), `roundLevels`, `SupportResistance`. `PeriodLevels` folds the chart's own bars, so its first period is the part the chart loaded (250 bars at first, under three days on 15m): a previous day or week level reads a pinned input (`{ interval: "1d" }` or `"1w"`), a month a `Periods` over a `candles.cells` input on `"1d"`, whose candles the host fetches.
 - `./sdk/structure`: `Swings`, `MarketStructure` (BOS, CHoCH), `FairValueGaps`, `OrderBlocks`, `Divergence`, `candles.*` predicates.
@@ -85,7 +85,7 @@ A kit class carries earlier bars, so a file holding one recomputes its whole his
 
 The loop:
 
-1. **`wrun_author`**: pick the closest `template`, then write the AssemblyScript `source` (and `metadata` if the inputs/outputs/params differ from the template). Write the file with `onBar()`: declarations at the top, no import lines (the build adds them), optional `function onStart(): void` (once before the first bar, params through `p_<param>()`), required `function onBar(): void` (once per bar: the chart's own candle through `bar.close()` and friends, declared feeds through `in_<input>()`, every value through `out_<output>(value)`, no `emitRow()`; an unwritten output is NaN and draws nothing). The four-function form (`export function init(): void`, `state(): i32` returning 1 when a row is ready, `finalize(): void` writing outputs then `emitRow()` LAST, `reset(): void`, with explicit import lines) is still accepted unchanged; ALL persistent state lives in module-level variables (`reset` clears them and calls `.reset()` on every TA object). WORKFLOW: call `wrun_author` once with just `name` + `template` and READ the returned `source`, then EDIT that shape rather than writing from memory. The tool lints submitted source at the write step and returns the deviations as `warnings`; fix every warning before building. This is local scratch work, no approval needed. Two failure modes to know by name:
+1. **`wrun_author`**: pick the closest `template`, then write the AssemblyScript `source` (and `metadata` if the inputs/outputs/params differ from the template). Write the file with `onBar()`: declarations at the top, no import lines (the build adds them), optional `function onStart(): void` (once before the first bar, params through `p_<param>()`), required `function onBar(): void` (once per bar: the chart's own candle through `bar.close()` and friends, declared feeds through `in_<input>()`, every value through `out_<output>(value)`, no `emitRow()`; an unwritten output is NaN and draws nothing). The four-function form (`export function init(): void`, `state(): i32` returning 1 when a row is ready, `finalize(): void` writing outputs then `emitRow()` LAST, `reset(): void`, with explicit import lines) is still accepted unchanged; ALL persistent state lives in module-level variables (`reset` clears them and calls `.reset()` on every TA object). WORKFLOW: call `wrun_author` once with just `name` + `template` and READ the returned `source`, then EDIT that shape rather than writing from memory. The tool lints submitted source at the write step and returns the deviations as `warnings`; fix every warning before building (the build's seven wrong-number warnings: §"Bar facts, choices, logs and warnings"). This is local scratch work, no approval needed. Two failure modes to know by name:
    - Redesigned signatures (`init(args: Array<f64>)`, `state(state, inputs)`, a `finalize` that returns the value) DO compile under asc; nothing stops them until the build's static ABI check refuses the module (`WRUN export 'init' has signature (i32) -> void; the wrun-1 contract requires init() -> void`). `wrun_author` already warns at the write step (`'init' must take NO parameters (found 'args: Array<f64>')`), so a warning-free author is the cheap fix.
    - Raw positional slot literals (`getFloat(0)`, `getInt(0)`, `wrun_arg_f64(0)`, `wrun_arg_i32(0)`, `setOutput(0, ...)`, `wrun_output_f64(0, ...)`) are refused BEFORE the compiler runs, because slots silently rebind when metadata params/inputs/outputs change: `wrun_author` warns `wrun_build will fail: src/indicator.ts:<line> uses positional getFloat(0); use in_close() from ./gen/inputs in state() or p_period() from ./gen/params in init()`, and `wrun_build` throws `scaffold build blocked: raw positional slot literals silently rebind when metadata params/inputs/outputs change` with one such line per finding. Variable indexes stay legal and comments are ignored; `src/sdk/sdk.ts` (the raw `getFloat`/`setOutput` wrappers) exists for variable-index access only.
 2. **`wrun_build`**: compile it. On a compile error it throws with the diagnostics: read them, rewrite via `wrun_author`, build again. Iterate until it builds. A successful build regenerates `src/gen`, runs the local AssemblyScript build (the CLI receipt prints `Compiler: assemblyscript (bun run build)`), checks the module statically against the wrun-1 export ABI, ALSO installs the draft locally, and returns the receipt (`installed.path`, `installed.removeCommand`, `metrics`, any `warnings`): the user commissioned this draft by name, so that commission IS the consent (do not ask again); state the receipt (installed path + `om wrun remove <package>` as the undo) instead of asking. `package_install` is NOT part of this loop: it is for REGISTRY packages, where someone else's code enters the user's daemon, and there the ask stays. Opaque builds (`om wrun build --wasm <module.wasm>` or `--compile-command`, CLI-only) skip the accessor lint, so their receipt carries `positionalAbi: true` (text: `ABI: positional (metadata order binds params and inputs)`): params and inputs bind by metadata POSITION, so never reorder the metadata entries of such a package; scaffold builds are name-attached and omit the flag.
@@ -185,7 +185,11 @@ is static and literal-only:
   cannot know one, read through `p_market_tick_size()`,
   `p_market_price_precision()`, `p_chart_interval_sec()`,
   `i32(p_chart_bg_color())` and `i32(p_chart_fg_color())`
-  (Chart context). The market's facts ride the same way:
+  (Chart context). `chart.derived_ratio()` declares the ratio a derived
+  chain's strikes draw at, which the chart measures and holds, read
+  through `heldRatio(p_chart_derived_ratio())` (`NaN` while nothing is
+  placed; the chart's two lanes alone fill it, a hosted run refuses it by
+  name). The market's facts ride the same way:
   `market.kind()` (`i32(p_market_kind())`: 1 crypto, 2 stock or ETF, 3
   forex, 4 metal, 5 index, 6 economic series, 0 unknown),
   `market.point_value()` (a futures multiplier, 1 per unit, 0 unknown),
@@ -239,7 +243,7 @@ is static and literal-only:
   `param.source` default may be any of its menu's words, the blends `hl2`,
   `hlc3`, `ohlc4` and `hlcc4` included.
   A `range` counts as two sheet params, a `session` as three, a `list` as
-  `max` + 1, a `unit` list as one more, and the sheet holds at most 128; a
+  `max` + 1, a `unit` list as one more, and the sheet holds at most 1,024; a
   setting cannot take a name the chart keeps (`symbol`, `exchange`,
   `interval`, `transformations`, `ticksPerBar`, `currency`, `runMode`,
   `devViewerTier` and the overlay's own keys) or one that starts with
@@ -326,7 +330,8 @@ is static and literal-only:
   `implied_volatility`, `skew`, `volatility_index`, `options_oi`,
   `options_volume`, `etf_flow`, `etf_holdings`, `etf_premium`,
   `ethena_positions`, `bitfinex_funding`, `treasury_balance`,
-  `token_supply`, `economic`, `odds`, `time`, and `series` (`series.value`:
+  `token_supply`, `economic`, `dividends` (a US stock's; `ticker` names
+  another), `odds`, `time`, and `series` (`series.value`:
   a published feed read by its address, never the first input). There is no
   input that reads another indicator's outputs: each indicator on a chart
   computes on its own.
@@ -422,7 +427,7 @@ is static and literal-only:
   renderers and drawings. An unbound handle, a string literal where the
   handle goes, a missing `when` or a duplicate alert name is a named build
   error. On a published package the alerts engine checks every alert on
-  the server on every price tick, at most once a second per indicator,
+  the server on every price tick (a close-only choice: at the bar's close),
   reading `text` and applying `every_bar` there; the user's fire choice
   (once, once per bar, once per bar close, every time) says when a fire
   counts. A package whose runs keep failing there has its alerts paused
@@ -497,7 +502,11 @@ automatically (scalar-only declarations keep the first contract):
   the enum word and stripped before the compiler: every host fetches the
   stream only on a chart finer than it and hands the input an empty block
   on every row of any other chart; never on the first input or beside
-  `view: "forming"`). `options_chain` alone takes
+  `view: "forming"`). A `candles` input with no `view` and
+  `volume_profile_candles` alone take `session: "extended"` (never the
+  first input): the market's full session, so on a regular-hours chart
+  the first regular row of a day carries the night (975 one-minute CME
+  candles; size `max_cells` for it); an alert refuses it. `options_chain` alone takes
   `venue` (`"auto"` by default: the chart's own market when it is an
   options venue, else the coin's Deribit chain; or one venue's chain:
   `"deribit"`, `"cme"`, `"binance"`, `"okx"`, `"bybit"`, `"bullish"`,
@@ -544,6 +553,15 @@ automatically (scalar-only declarations keep the first contract):
   `str_debug(text)` sender, is the indicator's debug log: the chart
   editor shows its non-empty lines, oldest bar first, in its Console,
   capped to the newest 400 lines.
+- Console lines: `log.info(text, a?, b?, c?, d?)`, `log.warning(...)` and
+  `log.error(...)` (no import, no declaration) write one line each from
+  `onBar()` (nothing in `onStart()`): `{0}` to `{3}` print the numbers
+  passed, `{0:2}` the first with 2 decimals (0 to 9); 16 lines a bar,
+  1,024 bytes a line (cut with the ellipsis), the newest 400 a run;
+  `log.error` marks the line and the run goes on. A call stamps
+  `abi_version: "wrun-7"`. Only the editor's draft run logs: a published
+  indicator (its author included), the phone, the cloud and alerts skip
+  the call.
 - Renderers: `render.text(name, { y, text, color?, size?, style?,
   tooltip?, hover?, badges? })`, `render.label(name, { x, y, text, color?,
   size?, style?, tooltip?, hover?, badges? })`, `render.table(name,
@@ -645,10 +663,12 @@ Rules the extractor enforces, each as a named build error:
   that input's name and index; otherwise it is appended after the declared
   inputs under its own name, in the fixed order `open`, `high`, `low`,
   `close`, `volume`, `bar_t`. A file with no `input(...)` line gets `close`
-  as slot 0 whether or not it reads `bar.close()`. `bar.isLast()` and
-  `bar.count()` read no input: the first stamps `abi_version: "wrun-3"`
-  (the last-bar signal), the second `"wrun-6"` (the row count, the bars
-  the run holds, over `wrun_bar_count`), and a reference taken as a value
+  as slot 0 whether or not it reads `bar.close()`. `bar.isLast()`,
+  `bar.count()`, `bar.index()` and `bar.isClosed()` read no input:
+  `isLast` stamps `abi_version: "wrun-3"` (the last-bar signal), `count`
+  `"wrun-6"` (the bars the run holds), `index` and `isClosed` `"wrun-7"`
+  and are read in `onBar()` only (`onStart()` or module start refuses
+  `wrun_bar_index_phase`, `wrun_bar_closed_phase`); a reference taken as a value
   (`const held = bar.count;`) stamps like the call.
 - Box and segment coordinates are output handles bound by a top-level
   `const` (`let`, `var`, and `export const` bind too; a handle may be
@@ -660,7 +680,7 @@ Rules the extractor enforces, each as a named build error:
   spot needs, a preset sets sheet params only, no setting takes a reserved
   name or collides with a name another setting derives (`band_lo`,
   `rth_tz`, `offset_unit`, `market_tick_size`), and the expanded sheet
-  stays at or under 128 params.
+  stays at or under 1,024 params.
 
 The derived sheet records `generated_from: "declarations"` plus a
 `source_digest` (sha256 of the source), serializes canonically (an
@@ -689,8 +709,8 @@ keeps a second mode behind one select, a mode guard
 first in `onBar()`), is proven on its first arm alone and settles within
 W only while the select reads 0 (the stamp adds a window over the select
 at multiplier `WRUN_WARMUP_MODE_UNBOUNDED`). Several selects share one
-guard joined by `&&`, each a different select compared with 0
-(`atChart = p_timeframe() == 0.0 && p_smoothing_type() == 0.0;`): the
+guard joined by `&&`, each a different select at its first option
+(`atChart = p_timeframe() == 0.0 && p_smoothing_type() == pc_smoothing_type_none;`): the
 window then holds a term per select, and W stands only while every select
 reads 0. Any other file reruns
 the whole loaded history on every pan-back, an `Ema`, `Rsi` or `Atr`
@@ -728,7 +748,8 @@ write it in the shape the proof accepts:
   `roundTo`, `roundToTick`,
   `epochSec` and the `candles.*` tests (any other kit function, `fromHex`
   included, refuses);
-- no `bar.isLast()` or `bar.count()`, no drawing handle or `draw.*`
+- no `bar.isLast()`, `bar.count()`, `bar.index()`, `bar.isClosed()` or
+  `log.*`, no drawing handle or `draw.*`
   declaration, no string slot or string, none of the renderers
   `render.text`, `render.label`, `render.table`, `render.shape`,
   `render.stats_row`, `render.bgcolor` and `render.barcolor`, no frame,
@@ -751,6 +772,22 @@ note the user asked for, and the file simply recomputes on a pan-back
 (Per-bar scripts).
 
 <!-- AUTO: END CODE-FIRST AUTHORING -->
+
+## Bar facts, choices, logs and warnings
+Bar number and closed state, named choice constants, console log lines, company dividends, and the seven build warnings that mean a wrong number.
+
+- **Named choices.** Each option of a `param.choice` has a constant `pc_<param>_<label>` (its option index; the label lowercased, every run outside `a-z0-9` an `_`), written once the source spells the prefix: compare `p_mode() == pc_mode_exponential` or `switch (i32(p_mode())) { case pc_mode_exponential: ... }`, never a bare number, so reordering the labels changes nothing.
+- **Bar facts.** `bar.index()` (0 on the first row the run holds, every row counted: Pine's `bar_index`, never a hand counter) and `bar.isClosed()` (true once the candle is complete, false on each live run of the forming bar: act once per closed bar) answer only while a bar runs: read them in `onBar()` (`state()` or `finalize()` in the four-function form), never in `onStart()` or at module start (refused by name). Either one derives `abi_version: "wrun-7"` by itself; never write it. `bar.closeTime()` (the close the session gives the bar, epoch seconds, Pine's `time_close`), `bar.isLastRegularBar()` and `bar.isLastBarOfDay()` read the `time` feed like `bar.time()`, the build adding the input.
+- **Log lines** (the Console lines above): `log.info("ratio={0:2} vol={1}", ratio, bar.volume())` shows in the chart editor's Console only; the daemon and every server skip it, so never carry a value through a log. The four-function form imports `log` from `./gen/log`.
+- **Company dividends.** `input("div", dividends.amount)` (or `dividends.frequency`, the payments a year) reads a US company's cash dividends, one value on each ex-dividend bar (`missing: "carry"` holds the last, `"nan"` its own bar only), served by the chart's browser lane about 400 days back; `ticker: "KO"` names the company, so it works beside any chart. `market.dividend_next_ms()` and `market.dividend_next_amount()` declare the next ex-dividend date (`p_market_dividend_next_ms()`, epoch ms of its New York midnight) and its cash per share (`p_market_dividend_next_amount()`), 0 where unknown and on every host but the chart.
+- **Wrong-number warnings.** Seven build warnings mean the file runs but computes a wrong number: fix each before presenting the indicator, as its message says.
+  - `WRUN_DECL_UPDATE_IN_BRANCH`: a TA class updated only inside an `if`, a `? :` arm, the right of `&&` or `||`, or after an early return skips bars: update it on every bar outside the branch and use the result inside. Kept on purpose (Pine parity): `// om-allow update-in-branch: <reason of two words or more>` on the line.
+  - `WRUN_DECL_UPDATE_SHARED`: one instance updated twice a bar (two sites, or a helper called twice; two `switch` cases or `onReset()` do not count): one instance per site, or `// om-allow update-shared: <reason>`.
+  - `WRUN_DECL_SETTING_BEFORE_START`: a four-function file reads a setting at module start, where it is NaN: read it in `init()`.
+  - `WRUN_DECL_TIME_PATTERN_UNKNOWN`: a time pattern holds letters the formatter prints as typed (`hh`, `a`, `yy`, `d`): spell it with `yyyy MM dd HH mm ss MMM EEE` and build a 12-hour clock by hand.
+  - `WRUN_DECL_CHOICE_NUMBER`: a choice compared with a number: compare with its `pc_` name.
+  - `WRUN_DECL_CLOCK_NO_ZONE`: `new Clock()` reads UTC: name the zone (`new Clock("America/New_York")`), or write `new Clock("UTC")`.
+  - `WRUN_DECL_HISTORY_AGO_PAST_SIZE`: `h.ago(n)` on a `History` holding n values or fewer is always NaN: build it with `new History(n + 1)` or more.
 
 ## Metadata dialect
 The `metadata` skeleton — `params` array, `inputSources` keyed by input name, `source` enum — validated at author, build, install and publish; read before writing any `metadata`.
@@ -814,6 +851,8 @@ The door for an order builder, per-fill logic or a rule no condition or sizer ex
 - Replay: `backtest_run` or `backtest_spec` with `wrun_strategy: "@scope/name"`, `params` by declared name.
 - Pages: `docs/indicators/strategies/`, starting at `overview.md`, `first-strategy.md` and `writing-strategies.md`; the tester's output reads with `reading-the-tester.md` and `stats-reference.md`.
 - Templates: `strategy-ma-cross` (a moving-average cross: `strategy({ initialCapital, qtyType, qtyValue, commissionPercent, slippageBps })`, `Cross.update`, `strategy.long("L").send()` and `strategy.closeAll()` in `finalize()`, a `range(...)` ribbon and cross marks on price) and `strategy-risk-reversion` (an RSI reversion: `risk_pct` sizing each entry by the loss at its stop (`.qty(equity * risk_pct / 100 / (stopDistance * pointValue))`, `pointValue` from `market.point_value()` (1 where unknown), capped by the equity; a size is in contracts on a future), `strategy.exit("Protect").from("Dip").stop(stopPrice).limit(targetPrice).send()` re-armed while `strategy.positionSize() > 0`, both distances in ATR, each trade's rails as line handles); scaffold one on `wrun_author` and edit that shape.
+- Declaration options, each off until set (a strategy that sets none behaves as before): `processOrdersOnClose: true` fills a market order at the signal bar's close instead of the next open; `bracketsOnEntryBar: true` makes stops and targets live from the entry fill's own bar; `commissionPerContract` and `commissionPerOrder` add a flat fee per contract and per order (spot); `allowEntryIn: "long"` or `"short"` lets only that side open a position (default `"both"`); `maxDrawdownPercent: 20` halts trading once the drawdown reaches 20 percent (0 off).
+- Calls (any one derives `"wrun-7"` by itself): `strategy.tickSize()`; `.profitTicks(n)`, `.lossTicks(n)` and `.trailTicks(n, offsetTicks)` on an exit; `.stop(s).limit(l).sendStopLimit()` for a stop-limit entry; `strategy.closeQty(id, qty)` and `strategy.closePercent(id, percent)` close part of the trades under `id`, oldest first; `.comment(text)` on a builder or `strategy.comment(text)` labels the row's next order call in the Strategy Tester (at most 64 bytes; a comment no order call takes refuses). Read the trades in `onBar()`: `strategy.closedTrades.profit(i)` for `i` from `firstIndex()` to `count() - 1` (<!-- caps: strategy_trades_per_run -->10,000 closed trades kept per run (older ones trimmed)<!-- /caps -->, every total still counting them) and `strategy.openTrades.entryPrice(i)` from 0 (the oldest) to `count() - 1`; the fields are `entryPrice`, `entryTimeSec`, `entryBar`, `size`, `profit`, `fees`, `maxRunup`, `maxDrawdown`, plus `exitPrice`, `exitTimeSec` and `exitBar` on a closed trade; outside the range reads NaN.
 - Build: the same loop (§"The authoring loop").
 
 ## Chart placement and styling
@@ -825,6 +864,9 @@ Declare numeric plot placement and styles in the sheet; use this section for pal
 - Static, on any output: `color`/`colors`, `width`, `opacity`, `line_style`.
 - Per-bar coloring: emit the decision as an ordinary output (e.g. regime 0/1) marked `"plot": ""` (data-only, never drawn), then on the styled output set `color_by: "<that output>"` + a `colors` palette (at least 2 entries); each bar's floored value indexes the palette; a missing or out-of-range index falls back to entry 0. An output cannot color itself.
 - Gated markers: a `plot: "shape"` output with `shape_where: "<gate output>"` renders only where the gate is nonzero.
+- Line shape: `join_gaps: true` on a line joins it across bars with no value instead of breaking there; `show_last: N` draws an output (not an inset) on its last N bars only (the run still writes every bar and alerts read every bar; a fill draws only where both its sides draw, so keep a fill on every bar by filling between two outputs without `show_last` and drawing the visible line as its own output).
+- Under the candles: `behind_candles: true` on a `range(...)` paints the band under the candles (the edge outputs stay above), `behindCandles: true` on a `box(...)` its boxes; price pane only, and an Indicator that homes below the chart may not put a range or fill under the candles (an overlay `box(...)` there still goes under).
+- Shifted tints: `displacement_bars: N` (-500..500) on `render.bgcolor` or `render.barcolor` paints the tint computed on bar i on bar i + N, as on an output.
 - Band declarations: `ranges[].upper/lower` (`range(...)` code-first) reference two rendered outputs and the browser draws a filled band between them (edge width, line style, palette, or a vertical `gradient` with its `gradient_mode` span in place of the flat tint; §"Source-declared indicators (code-first)" spells both). `fills[].between` is accepted but not drawn; a fill between two line handles has no object, so use per-bar `box(...)` slices for that shape.
 - User style knobs: a param with `style: { "output": "<name>", "property": "color"|"width"|"opacity"|"lineStyle" }` never reaches the module (no `p_` accessor, its slot stays zero-filled), shows in the settings dialog (color knobs take string defaults like "#22c55e"), and redraws without recompute. Param names are lowercase (`line_color`).
 Emit decisions in the module and declare plot styles here; author/build validation names broken references.
@@ -890,7 +932,10 @@ inset. `ANCHOR_CHART` restores chart coordinates. A label handle also takes `ali
 (`left`, `center`, `right`): the text edge that sits on x, (x, y) staying the anchor
 point; `handles.label({ align: "left" })` is the default, `.align(ALIGN_RIGHT)` or
 `style.align(label, ALIGN_RIGHT)` changes a live label, `ALIGN_DEFAULT` restores
-centred text. Reuse object ids across bars: <!-- caps: live_handles_per_kind live_handles_total draw_calls_per_row polyline_points polyline_points_per_run -->1,000 live handles per kind, 1,500 live handles in all, 4,096 draw calls per row, 100,000 points per polyline and 524,288 points across the live polylines<!-- /caps -->.
+centred text. A label's `style` also takes a pointer look, `"pointer_up"`, `"pointer_down"`,
+`"pointer_left"` or `"pointer_right"` (`.style(LabelStyle.PointerUp)` live): a box whose notch
+tip sits on the point, Pine's `label.style_label_up` and the rest. `handles.box({ behind_candles: true })`
+paints every box handle under the candles. Reuse object ids across bars: <!-- caps: live_handles_per_kind live_handles_total draw_calls_per_row polyline_points polyline_points_per_run -->1,000 live handles per kind, 1,500 live handles in all, 4,096 draw calls per row, 100,000 points per polyline and 524,288 points across the live polylines<!-- /caps -->.
 
 Drawings that land on most bars (prints, liquidations, flagged candles, a level set
 on its own bar) are `plot.marks`, `plot.spans` or `plot.rays` sections, never a pool
@@ -902,7 +947,7 @@ starts before the bar writing it is timed:
 `out_<name>_span_at(slot, top, bottom, startTs, endTs, style, word, extend)` or
 `out_<name>_ray_at(slot, y1, y2, startTs, endTs, style, word, extend)`, both ends epoch
 seconds the script stored from `bar.time()` (exact on the chart's grid, where a bar
-count is not; a bar's close adds `chart.interval_sec()`; an end not after the start
+count is not; a bar's close is `bar.closeTime()`; an end not after the start
 reads the start), one writer kind per section. `side` or `style` picks a `colors`
 entry, `word` one of `words`, `offsetMs` is ms after the bar's open (`x: 1`),
 `lengthBars` counts bars after its own, a nonzero `extend` runs to the right edge.
