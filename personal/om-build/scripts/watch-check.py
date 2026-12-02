@@ -50,7 +50,9 @@ def snapshot(binary, health_url):
                       if key in ("source", "steps", "channel", "share") and value},
             "faults": status.get("faults", []),
         }
-    return {"home": home, "version": health["version"], "pid": health["pid"],
+    # Match `om --version`: healthz reports the edition apart from the version.
+    version = health["version"] + ("+internal" if health.get("edition") == "internal" else "")
+    return {"home": home, "version": version, "pid": health["pid"],
             "watches": watches, "lanes": health.get("lanes", {}),
             "channels": {c["surface"]: c["state"] for c in health.get("channels", [])}}
 

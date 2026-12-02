@@ -2,6 +2,8 @@
 
 import copy
 import importlib.util
+import io
+import json
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -75,6 +77,17 @@ class ContinuityTests(unittest.TestCase):
         self.assertEqual(env["OM_HOME"], "/om")
         self.assertEqual(env["OM_ACCOUNT"], "ryan")
         self.assertEqual(run.call_args.args[0][0], "/new/om")
+
+    @patch.object(CHECK, "read_json_command", return_value={"watches": []})
+    @patch.object(CHECK.urllib.request, "urlopen")
+    def test_daemon_version_matches_om_version_label(self, urlopen, _):
+        for edition, label in (("internal", "2+internal"), ("public", "2"), (None, "2")):
+            with self.subTest(edition=edition):
+                health = {"pid": 11, "version": "2", "om_home": "/om/accounts/ryan"}
+                if edition:
+                    health["edition"] = edition
+                urlopen.return_value.__enter__.return_value = io.BytesIO(json.dumps(health).encode())
+                self.assertEqual(CHECK.snapshot("om", "http://daemon/healthz")["version"], label)
 
 
 if __name__ == "__main__":
