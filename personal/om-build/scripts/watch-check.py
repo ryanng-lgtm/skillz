@@ -57,6 +57,10 @@ def snapshot(binary, health_url):
             "channels": {c["surface"]: c["state"] for c in health.get("channels", [])}}
 
 
+# Source states the daemon clears by itself: a throttled host, a feed mirror it retries.
+SOURCE_RETRYING = ("waiting", "paced")
+
+
 def differences(before, after, version=None, restarted=False):
     errors = []
     if before["home"] != after["home"]:
@@ -79,7 +83,9 @@ def differences(before, after, version=None, restarted=False):
         if not old["enabled"]:
             continue
         for part, state in old["parts"].items():
-            if state == "working" and new["parts"].get(part) != "working":
+            current = new["parts"].get(part)
+            retrying = part == "source" and current in SOURCE_RETRYING
+            if state == "working" and current != "working" and not retrying:
                 errors.append(f"{watch_id}: {part} stopped working")
         if any(fault not in old["faults"] for fault in new["faults"]):
             errors.append(f"{watch_id}: new watch fault; run om watch show {watch_id}")

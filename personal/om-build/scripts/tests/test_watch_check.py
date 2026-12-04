@@ -40,6 +40,15 @@ class ContinuityTests(unittest.TestCase):
         self.after["watches"]["active"]["parts"]["steps"] = "needs_approval"
         self.assertIn("active: steps stopped working", CHECK.differences(self.before, self.after))
 
+    def test_source_the_daemon_is_retrying_is_not_a_stop(self):
+        parts = self.after["watches"]["active"]["parts"]
+        for state in ("waiting", "paced"):
+            with self.subTest(state=state):
+                parts["source"] = state
+                self.assertEqual(CHECK.differences(self.before, self.after), [])
+        parts["source"] = "broken"
+        self.assertIn("active: source stopped working", CHECK.differences(self.before, self.after))
+
     def test_paused_watch_must_not_resume(self):
         self.after["watches"]["paused"]["enabled"] = True
         self.assertIn("paused: enabled/paused state changed", CHECK.differences(self.before, self.after))
