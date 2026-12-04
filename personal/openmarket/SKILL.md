@@ -64,7 +64,7 @@ Channels (Telegram, Discord, …) are configured via `om init` or `om setup <cha
 - `research.md` — backtests and event studies. Read FIRST for any backtest / "would it have worked" ask (§"Reach for backtest_run FIRST": `backtest_run` on a saved watch or an installed package, sweeps via `backtest_sweep`), for correlational event studies (§"Event studies"), and for reading one named web page or document (§"Page read (the `page_read` tool)": origin card, untrusted text).
 - `strategy.md` — how a view or a rule becomes positions over time: the menu of styles a person names (notify; one order on a fire; a standing position; a position re-targeted on every view; accumulate and exit above cost; a regime with a flat state; an Indicator strategy package), each with its door and its backtest form; then the sizer modes and their defaults (§"Sizer modes"), the setups that never exit (§"Hazards"), capital and leverage (§"Capital and leverage"), flips and managed exits (§"Flips and exits"), what a pause leaves (§"Pause and the held position") and what a replay owes (§"What a backtest owes"). Read when an ask names a style in trading or investing words ("long while", "DCA", "rebalance to", "flip on", "trade my signal") before `watch.md` or `indicators.md` builds it.
 - `agents.md`: make an agent from a sentence, list agents, hand one an ask.
-- `computer.md`: om's own browser, a window per task: read, fill, click; `done`, `ask_owner` at a human check, the line when busy.
+- `computer.md`: om's browser through `computer_repl`, a JavaScript REPL: snapshot, act by ref, `askOwner` at a human check.
 - `connectors.md`: the MCP servers the owner connected: `connector_tools`, `connector_call`, and the command each refusal names. Read when an ask needs a connected server.
 - `rooms-docs.md` — the living-docs layer of OM Rooms chat: Markdown and Excalidraw Canvas files, topic-scoped discovery, CAS revisions, om://doc pills, and the `doc_*` / `canvas_update` lane verbs. Read when working inside a chat room or topic with files: the user asks what files are here, wants a conversation captured, references an om://doc pill, or asks to edit, draw, rename, file, revert, share, archive, or restrict a doc.
 - `secrets.md` — sealed (end-to-end encrypted) chat messages: `/secret`, recipient cards, recovery codes. Read for private/sealed sends or secret recovery.
@@ -85,7 +85,7 @@ Ask-shape rules — pick the surface before reading any detail file:
 - Inside a chat room: "what happened in #x / catch me up" → `rooms_changes_since` (or `room_history` to page a window); "find what someone said" → `room_message_search` (one room) or `rooms_search_messages` (across rooms); file and doc work (what files are here, capture this to a doc, edit or share one) → the rooms doc verbs (rooms-docs.md §"The verbs").
 - "Did a watched stream coincide with price?", event anchors, or pre/post returns on event-watch rows → `research_study` (research.md §"Event studies") — correlational, never a signal.
 - What the chat sidebar shows ("only fired watches in my sidebar") → `sidebar_layout`.
-- A page to read, a form to fill, a button to press → om's browser (computer.md); a quick public text pull → `page_read`.
+- A page to read, a form to fill, a button to press → `computer_repl` (computer.md); a quick public text pull → `page_read`.
 
 <!-- chat-context: omit-start -->
 ## Channels
